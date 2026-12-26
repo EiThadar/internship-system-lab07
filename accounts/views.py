@@ -1,19 +1,18 @@
-<<<<<<< HEAD
-from .forms import InternshipRequestForm, StudentRegistrationForm
-from .models import InternshipRequest
-from django.shortcuts import get_object_or_404, render, redirect
-from django.contrib.auth import login, logout
-from django.contrib.auth.models import Group
-from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from .forms import InternshipRequestForm, StudentRegistrationForm
+from .models import InternshipRequest
 
-# User Login
+
 def user_login(request):
     if request.method == 'POST':
         form = AuthenticationForm(request, data=request.POST)
@@ -22,13 +21,9 @@ def user_login(request):
         if form.is_valid():
             user = form.get_user()
             login(request, user)
-            messages.success(
-                request, f"Welcome back, {user.username}!"
-            )
+            messages.success(request, f"Welcome back, {user.username}!")
             return redirect('dashboard')
-        else:
-            messages.error(request, "Invalid username or password.")
-
+        messages.error(request, "Invalid username or password.")
     else:
         form = AuthenticationForm()
         form.fields["username"].widget.attrs.pop("autofocus", None)
@@ -36,7 +31,6 @@ def user_login(request):
     return render(request, 'accounts/login.html', {'form': form})
 
 
-# User Logout
 def user_logout(request):
     logout(request)
     messages.info(request, "You have been logged out.")
@@ -99,13 +93,20 @@ def create_internship_request(request):
 @login_required
 @require_POST
 def review_internship_request(request, pk):
-    internship_request = get_object_or_404(reviewable_requests(request.user), pk=pk)
+    internship_request = get_object_or_404(
+        reviewable_requests(request.user),
+        pk=pk,
+    )
     decision = request.POST.get("status")
-    if decision not in (InternshipRequest.Status.APPROVED, InternshipRequest.Status.REJECTED):
+    if decision not in (
+        InternshipRequest.Status.APPROVED,
+        InternshipRequest.Status.REJECTED,
+    ):
         return HttpResponseBadRequest("Choose Approve or Reject.")
 
     updated = InternshipRequest.objects.filter(
-        pk=internship_request.pk, status=InternshipRequest.Status.PENDING,
+        pk=internship_request.pk,
+        status=InternshipRequest.Status.PENDING,
     ).update(status=decision)
     if updated:
         messages.success(request, "Internship request updated.")
@@ -114,19 +115,11 @@ def review_internship_request(request, pk):
     return redirect("lecturer_dashboard")
 
 
-# Challenge A - Profile Page
 @login_required
 def profile(request):
-
     user = request.user
-
     groups = user.groups.all()
-
-    role = (
-        groups.first().name
-        if groups.exists()
-        else "No role assigned"
-    )
+    role = groups.first().name if groups.exists() else "No role assigned"
 
     return render(
         request,
@@ -137,8 +130,8 @@ def profile(request):
         }
     )
 
-def register(request):
 
+def register(request):
     if request.method == 'POST':
         form = StudentRegistrationForm(request.POST)
 
@@ -147,12 +140,8 @@ def register(request):
                 student = form.save()
                 student_group, _ = Group.objects.get_or_create(name="Student")
                 student.groups.add(student_group)
-            messages.success(
-                request,
-                'Registration successful! Please log in.'
-            )
+            messages.success(request, 'Registration successful! Please log in.')
             return redirect('login')
-
     else:
         form = StudentRegistrationForm()
 
@@ -160,112 +149,4 @@ def register(request):
         request,
         'accounts/register.html',
         {'form': form}
-=======
-from .forms import StudentRegistrationForm
-from django.shortcuts import render, redirect
-from django.contrib.auth import login, logout
-from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.decorators import login_required
-from django.contrib import messages
-from django.core.exceptions import PermissionDenied
-
-
-# User Login
-def user_login(request):
-    if request.method == 'POST':
-        form = AuthenticationForm(request, data=request.POST)
-
-        if form.is_valid():
-            user = form.get_user()
-            login(request, user)
-            messages.success(
-                request, f"Welcome back, {user.username}!"
-            )
-            return redirect('dashboard')
-        else:
-            messages.error(request, "Invalid username or password.")
-
-    else:
-        form = AuthenticationForm()
-
-    return render(request, 'accounts/login.html', {'form': form})
-
-
-# User Logout
-def user_logout(request):
-    logout(request)
-    messages.info(request, "You have been logged out.")
-    return redirect('login')
-
-
-# Student Dashboard
-@login_required
-def dashboard(request):
-    return render(
-        request,
-        'accounts/dashboard.html',
-        {'user': request.user}
-    )
-
-
-# Lecturer Dashboard (403 Forbidden Protection)
-@login_required
-def lecturer_dashboard(request):
-
-    if not (
-        request.user.groups.filter(name='Lecturer').exists()
-        or request.user.is_superuser
-    ):
-        raise PermissionDenied
-
-    return render(
-        request,
-        'accounts/lecturer_dashboard.html'
-    )
-
-
-# Challenge A - Profile Page
-@login_required
-def profile(request):
-
-    user = request.user
-
-    groups = user.groups.all()
-
-    role = (
-        groups.first().name
-        if groups.exists()
-        else "No role assigned"
-    )
-
-    return render(
-        request,
-        'accounts/profile.html',
-        {
-            'user': user,
-            'role': role,
-        }
-    )
-
-def register(request):
-
-    if request.method == 'POST':
-        form = StudentRegistrationForm(request.POST)
-
-        if form.is_valid():
-            form.save()
-            messages.success(
-                request,
-                'Registration successful! Please log in.'
-            )
-            return redirect('login')
-
-    else:
-        form = StudentRegistrationForm()
-
-    return render(
-        request,
-        'accounts/register.html',
-        {'form': form}
->>>>>>> bc9402e45a7dcafe88edafd1810052362360dbbe
     )
