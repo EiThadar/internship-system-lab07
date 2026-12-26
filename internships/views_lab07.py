@@ -1,3 +1,5 @@
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework.filters import SearchFilter
 from rest_framework import status, viewsets
 from rest_framework.authentication import BasicAuthentication, SessionAuthentication
 from rest_framework.decorators import action
@@ -5,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 
+from .permissions_lab07 import IsStudentOrReadOnly
 from .models import InternshipRequest, StudentProfile
 from .serializers_lab07 import (
     InternshipRequestSerializer,
@@ -30,8 +33,11 @@ class StudentProfileViewSet(viewsets.ModelViewSet):
 
 class InternshipRequestViewSet(viewsets.ModelViewSet):
     authentication_classes = [BasicAuthentication, SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsStudentOrReadOnly]
     serializer_class = InternshipRequestSerializer
+    filter_backends = [DjangoFilterBackend, SearchFilter]
+    filterset_fields = ["status"]
+    search_fields = ["company_name"]
 
     def get_queryset(self):
         requests = InternshipRequest.objects.select_related("student__user")
@@ -45,21 +51,34 @@ class InternshipRequestViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Use your own student profile.")
 
     def perform_create(self, serializer):
-        self.check_student(serializer.validated_data["student"])
+        student = serializer.validated_data.get("student")
+        if student is not None:
+            self.check_student(student)
+
         serializer.save()
 
     def perform_update(self, serializer):
-        student = serializer.validated_data.get("student", serializer.instance.student)
+        student = serializer.validated_data.get(
+            "student", serializer.instance.student
+        )
         self.check_student(student)
         serializer.save()
 
-    @action(detail=True, methods=["post"], url_path="approve",
-            permission_classes=[IsAdminUser])
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="approve",
+        permission_classes=[IsAdminUser],
+    )
     def approve_request(self, request, pk=None):
         return self.set_request_status("APPROVED", "Internship request approved.")
 
-    @action(detail=True, methods=["post"], url_path="reject",
-            permission_classes=[IsAdminUser])
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="reject",
+        permission_classes=[IsAdminUser],
+    )
     def reject_request(self, request, pk=None):
         return self.set_request_status("REJECTED", "Internship request rejected.")
 
@@ -69,6 +88,9 @@ class InternshipRequestViewSet(viewsets.ModelViewSet):
         internship_request.save(update_fields=["status"])
 
         return Response(
-            {"message": message, "data": self.get_serializer(internship_request).data},
+            {
+                "message": message,
+                "data": self.get_serializer(internship_request).data,
+            },
             status=status.HTTP_200_OK,
         )
